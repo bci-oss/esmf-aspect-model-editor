@@ -60,12 +60,9 @@ export type SettingsSectionId =
   | 'namespaceConfiguration'
   | 'copyrightHeaderConfiguration';
 
-/** Sections without fields of the settings form. */
 type FormlessSectionId = 'workspaces' | 'githubSources' | 'plugins';
 export const FORMLESS_SECTIONS: ReadonlySet<SettingsSectionId> = new Set<FormlessSectionId>(['workspaces', 'githubSources', 'plugins']);
-/** Sections whose actions (add, sync, …) run immediately and do not need "Apply". */
 export const IMMEDIATE_SECTIONS: ReadonlySet<SettingsSectionId> = new Set(['githubSources', 'plugins']);
-/** Sections that apply to the whole application instead of the loaded model. */
 export const APPLICATION_SECTIONS: ReadonlySet<SettingsSectionId> = new Set([
   'automatedWorkflow',
   'editorConfiguration',
@@ -90,11 +87,13 @@ export interface SettingsSection {
 }
 
 export interface SettingsGroup {
-  id: 'systemConfiguration' | 'modelConfiguration';
+  id: 'systemConfiguration' | 'modelConfiguration' | 'experimental';
   name: string;
   hint: string;
   icon: string;
   sections: SettingsSection[];
+  /** Marks features that are not final yet; their sections show an experimental notice. */
+  experimental?: boolean;
 }
 
 export const SETTINGS_GROUPS: SettingsGroup[] = [
@@ -142,12 +141,6 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
         name: 'modelSources.github.title',
         description: 'modelSources.github.description',
         keywords: ['modelSources.github.url', 'modelSources.github.sync', 'modelSources.token.title'],
-      },
-      {
-        id: 'plugins',
-        name: 'plugins.settings.title',
-        description: 'plugins.settings.description',
-        keywords: ['plugins.settings.install', 'plugins.settings.listTitle', 'plugins.settings.restart'],
       },
       {
         id: 'aiConfiguration',
@@ -202,9 +195,32 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
       },
     ],
   },
+  {
+    id: 'experimental',
+    name: 'settingsDialog.node.experimental',
+    hint: 'settingsDialog.experimental.hint',
+    icon: 'science',
+    experimental: true,
+    sections: [
+      {
+        id: 'plugins',
+        name: 'plugins.settings.title',
+        description: 'plugins.settings.description',
+        keywords: [
+          'settingsDialog.node.experimental',
+          'plugins.settings.install',
+          'plugins.settings.listTitle',
+          'plugins.settings.restart',
+        ],
+      },
+    ],
+  },
 ];
 
 const ALL_SECTIONS = SETTINGS_GROUPS.flatMap(group => group.sections);
+const EXPERIMENTAL_SECTIONS = new Set<SettingsSectionId>(
+  SETTINGS_GROUPS.filter(group => group.experimental).flatMap(group => group.sections.map(section => section.id)),
+);
 export const SETTINGS_LAST_SECTION_KEY = 'ame.settings.lastSection';
 
 @Component({
@@ -260,6 +276,7 @@ export class SettingDialogComponent implements DialogCloseRequestHandler {
   readonly searchTerm = signal('');
   readonly applicationSections = APPLICATION_SECTIONS;
   readonly immediateSections = IMMEDIATE_SECTIONS;
+  readonly experimentalSections = EXPERIMENTAL_SECTIONS;
 
   /** The AI section shows the status of the connection (key, Copilot account), loaded while the assistant is enabled. */
   private readonly aiSetupEffect = effect(() => {
@@ -424,7 +441,6 @@ export class SettingDialogComponent implements DialogCloseRequestHandler {
     this.applyWorkspaceChanges();
   }
 
-  /** Runs the queued workspace changes; they continue in the background when the dialog closes (OK). */
   private applyWorkspaceChanges(): void {
     if (!this.workspacesDraft.hasChanges()) return;
     this.workspacesDraft.apply().subscribe({
